@@ -422,6 +422,28 @@ func TestNothingToCheck(t *testing.T) {
 	assertUntrusted(t, runTool(t, []string{"GO111MODULE=on", "GOFLAGS=-mod=mod", "GOWORK=off"}, "--dir", noMod), "no go.mod")
 }
 
+// A directory name Go rejects as an import path (a space, for example) must
+// fail with a message that names the directory and the reason. A clean module
+// next to it must stay quiet.
+func TestInvalidImportPathDirectory(t *testing.T) {
+	bad := writeModule(t, map[string]string{
+		"bad dir/bad.go": "package bad\n",
+		"good/good.go":   "package good\n",
+	})
+	r := runTool(t, nil, args(bad, fixedCI...)...)
+	assertUntrusted(t, r, "directory with a space in its name")
+	for _, want := range []string{`directory "bad dir"`, "invalid char"} {
+		if !strings.Contains(r.stderr, want) {
+			t.Errorf("stderr lacks %q:\n%s", want, r.stderr)
+		}
+	}
+
+	clean := writeModule(t, map[string]string{
+		"good/good.go": "package good\n",
+	})
+	assertClean(t, runTool(t, nil, args(clean, fixedCI...)...))
+}
+
 // fakeGo writes a go command that answers dist list with the real go and
 // does something broken for everything else.
 func fakeGo(t *testing.T, behavior string) string {

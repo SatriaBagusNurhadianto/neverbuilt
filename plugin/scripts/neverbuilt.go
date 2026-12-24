@@ -1001,6 +1001,16 @@ func goList(goCmd, dir string, c config, args []string) ([]listPkg, error) {
 			return nil, unusable("go list output for %s isn't valid JSON: %v", c, err)
 		}
 		if p.Dir == "" && p.ForTest == "" && !strings.HasSuffix(p.ImportPath, ".test") {
+			if p.Error != nil && strings.HasPrefix(p.Error.Err, "malformed import path") {
+				// Go rejects the directory name itself, so the import path is
+				// the only clue to which directory failed. Report the leaf
+				// directory and the reason instead of a bare "no directory".
+				dir := p.ImportPath
+				if i := strings.LastIndex(dir, "/"); i >= 0 {
+					dir = dir[i+1:]
+				}
+				return nil, unusable("go list found the directory %q (import path %q) but Go rejects it as an import path: %s", dir, p.ImportPath, oneLine(p.Error.Err))
+			}
 			why := ""
 			if p.Error != nil {
 				why = ": " + oneLine(p.Error.Err)
